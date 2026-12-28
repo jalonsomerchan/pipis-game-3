@@ -6,6 +6,7 @@ import { readNumber, writeNumber } from '../utils/storage.js';
 import { Feedback } from './Feedback.js';
 import { Input } from './Input.js';
 import { Renderer } from './Renderer.js';
+import { track } from '../utils/analytics.js';
 
 export class Game {
   #animationFrame = null;
@@ -56,6 +57,8 @@ export class Game {
     this.feedback.prime();
     this.stop();
     this.scene.reset(levelKey, this.selectedModeKey);
+    track('game_start', {mode:'normal'});
+    track(this.selectedModeKey === 'survival' ? 'mode_endless' : 'mode_solo', {mode:'normal'});
     this.elements.overlay.hidden = true;
     this.elements.pauseButton.hidden = false;
     this.#mode = 'playing';
@@ -155,6 +158,10 @@ export class Game {
     this.stop();
 
     const isRecord = result.tracksBestTime && result.elapsedTime > this.bestTime;
+    const metrics = {mode:'normal', duration_ms:result.elapsedTime*1000, ...(result.outcome==='victory'?{outcome:'win'}:result.outcome==='defeat'?{outcome:'loss'}:{})};
+    track('game_end',metrics);
+    if(result.outcome==='victory') track('level_complete',metrics);
+    if(isRecord) track('record_achieved',metrics);
     if (isRecord) {
       this.bestTime = result.elapsedTime;
       writeNumber(GAME_CONFIG.storage.bestTimeKey, result.elapsedTime);
@@ -244,6 +251,7 @@ export class Game {
   }
 
   #finishTutorial() {
+    track('tutorial_completed');
     this.stop();
     this.elements.pauseButton.hidden = true;
     this.#mode = 'tutorial-done';
